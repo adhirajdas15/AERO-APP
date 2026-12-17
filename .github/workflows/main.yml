@@ -10,46 +10,88 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-android:
-    name: Build AERO APK
+    name: Build AERO Android APK
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Download repository source
       - name: Checkout source code
         uses: actions/checkout@v4
 
+      # 2. Install Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
-      - name: Setup Java
+      # 3. Install Java
+      - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
+      # 4. Install Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install dependencies
-        run: npm ci
+      # 5. Check project files
+      - name: Verify project files
+        run: |
+          test -f package.json || {
+            echo "ERROR: package.json not found"
+            exit 1
+          }
 
-      - name: Build web application
+          test -f capacitor.config.ts || {
+            echo "ERROR: capacitor.config.ts not found"
+            exit 1
+          }
+
+      # 6. Install dependencies
+      - name: Install npm dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            echo "package-lock.json missing. Generating dependencies lock."
+            npm install
+          fi
+
+      # 7. Build React application
+      - name: Build AERO web application
         run: npm run build
 
+      # 8. Prepare Android project
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Build debug APK
-        working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug
+      # 9. Verify Android project
+      - name: Verify Android Gradle wrapper
+        run: |
+          test -f android/gradlew || {
+            echo "ERROR: Android project or Gradle wrapper missing."
+            echo "Create the Android project using npx cap add android."
+            exit 1
+          }
 
-      - name: Upload AERO APK
+      # 10. Build debug APK
+      - name: Build AERO Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      # 11. Upload APK
+      - name: Upload AERO Android APK
         uses: actions/upload-artifact@v4
         with:
           name: AERO-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 14
